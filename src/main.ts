@@ -106,10 +106,11 @@ water.rotation.x = -Math.PI / 2; water.position.y = -0.38; scene.add(water);
 
 // Clouds (flattened sphere clusters) and a visible sun disc.
 const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: .88 });
+const cloudGroup = new THREE.Group(); scene.add(cloudGroup);
 for (let i = 0; i < 16; i++) {
   const cloud = new THREE.Group();
   for (let j = 0; j < 4; j++) { const puff = new THREE.Mesh(new THREE.SphereGeometry(rand(3, 6), 12, 8), cloudMat); puff.scale.y = .38; puff.position.set(j * rand(2.5, 4) - 5, rand(-.5, .5), rand(-1.5, 1.5)); cloud.add(puff); }
-  cloud.position.set(rand(-170, 170), rand(42, 68), rand(-190, 60)); scene.add(cloud);
+  cloud.position.set(rand(-170, 170), rand(42, 68), rand(-190, 60)); cloudGroup.add(cloud);
 }
 const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
 scene.add(sunDisc);
@@ -364,7 +365,7 @@ let attackTimer = 0, parryTimer = 0, parryCooldown = 0, riposteTimer = 0, bowCoo
 const arrows: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[] = [];
 
 const player = { pos: new THREE.Vector3(-14, 2.2, 104), velY: 0, heading: Math.PI, speedNow: 0, grounded: true };
-let camYaw = 0, camPitch = 0.34, camDist = 11;
+let camYaw = 0, camPitch = 0.34, camDist = 8;
 
 function toast(msg: string, ms = 4200) {
   const el = $('toast'); el.textContent = msg; el.style.opacity = '1';
@@ -442,7 +443,7 @@ addEventListener('pointermove', e => {
   camYaw -= (e.clientX - lastPX) * 0.005; camPitch = clamp(camPitch + (e.clientY - lastPY) * 0.004, 0.05, 1.15);
   lastPX = e.clientX; lastPY = e.clientY;
 });
-addEventListener('wheel', e => camDist = clamp(camDist + Math.sign(e.deltaY) * 1.2, 6, 18));
+addEventListener('wheel', e => camDist = clamp(camDist + Math.sign(e.deltaY) * 1.2, 5, 18));
 renderer.domElement.addEventListener('dblclick', () => attackQueued = true);
 // Touch joystick
 {
@@ -684,6 +685,12 @@ function updateCrowd(dt: number) {
 // --- Realistic Zubair: rigged GLB with blended animations ---
 // The procedural figure stays as an instant fallback until the GLB loads.
 const zubairModel = new THREE.Group(); zubairModel.visible = false; scene.add(zubairModel);
+const assetStatus = document.createElement('div');
+assetStatus.id = 'assetStatus'; assetStatus.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:30;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:6px;font:11px system-ui;pointer-events:none';
+assetStatus.textContent = 'Zubair GLB: loading… · HDRI: loading…';
+document.body.appendChild(assetStatus);
+let zubairState = 'loading…', hdriState = 'loading…';
+function refreshAssetStatus() { assetStatus.textContent = `Zubair GLB: ${zubairState} · HDRI: ${hdriState}`; }
 let zubairMixer: THREE.AnimationMixer | null = null;
 const zubairActions = new Map<string, THREE.AnimationAction>();
 let zubairClip = '';
@@ -711,8 +718,22 @@ function playZubairClip(name: string, fade = .22) {
     }
     zubairModel.visible = true;
     zubair.group.visible = false;
+    zubairState = 'loaded (rigged GLB)';
+    // The Ara export carries a WeaponR socket but no sword mesh, so attach
+    // the game's sword to the right hand bone.
+    const hand = model.getObjectByName('RightHand');
+    if (hand) {
+      const sword = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(.055, 1.05, .13), mat(0xd7dee6, .25, .9));
+      blade.position.y = -.55; sword.add(blade);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(.3, .06, .2), mat(0xd9a441, .35, .8));
+      sword.add(guard);
+      sword.position.set(.05, -.05, .12); sword.rotation.x = Math.PI / 2.4;
+      hand.add(sword);
+    }
+    refreshAssetStatus();
     playZubairClip('Idle', 0);
-  }, undefined, () => toast('Realistic Zubair model failed to load — keeping the simple figure.', 4000));
+  }, undefined, (err) => { zubairState = 'failed — simple figure kept'; refreshAssetStatus(); toast('Realistic Zubair model failed to load — keeping the simple figure.', 4000); });
 }
 function updateZubairModel(dt: number) {
   if (!zubairMixer || !zubairModel.visible) return;
@@ -889,10 +910,14 @@ new RGBELoader().load('assets/sky.hdr', (tex) => {
   scene.environment = pmrem.fromEquirectangular(tex).texture;
   scene.background = tex;
   scene.backgroundIntensity = 0.95;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.8;
+  renderer.toneMappingExposure = 1.12;
   hdriReady = true;
+  hdriState = 'loaded';
   sunDisc.visible = false;
-}, undefined, () => { /* keep procedural sky if the HDRI fails */ });
+  cloudGroup.visible = false;
+  refreshAssetStatus();
+}, undefined, () => { hdriState = 'failed — procedural sky kept'; refreshAssetStatus(); });
 startMission(0, false);
 playing = false;
 setObjective();
