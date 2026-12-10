@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 // Sindh: Shadows of the Indus — Phase 1 playable slice.
 // Original procedural art only; no external model/texture downloads (keeps first load tiny).
@@ -678,6 +681,57 @@ function updateCrowd(dt: number) {
   }
 }
 
+// --- Realistic Zubair: rigged GLB with blended animations ---
+// The procedural figure stays as an instant fallback until the GLB loads.
+const zubairModel = new THREE.Group(); zubairModel.visible = false; scene.add(zubairModel);
+let zubairMixer: THREE.AnimationMixer | null = null;
+const zubairActions = new Map<string, THREE.AnimationAction>();
+let zubairClip = '';
+function playZubairClip(name: string, fade = .22) {
+  if (!zubairMixer || zubairClip === name) return;
+  const next = zubairActions.get(name); if (!next) return;
+  const prev = zubairActions.get(zubairClip);
+  next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+  if (prev && prev !== next) prev.fadeOut(fade);
+  zubairClip = name;
+}
+{
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load('assets/zubair.glb', (gltf) => {
+    const model = gltf.scene;
+    model.scale.setScalar(1.04);
+    model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+    zubairModel.add(model);
+    zubairMixer = new THREE.AnimationMixer(model);
+    for (const clip of gltf.animations) {
+      const action = zubairMixer.clipAction(clip);
+      if (/slash|block|jump/i.test(clip.name)) { action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; }
+      zubairActions.set(clip.name, action);
+    }
+    zubairModel.visible = true;
+    zubair.group.visible = false;
+    playZubairClip('Idle', 0);
+  }, undefined, () => toast('Realistic Zubair model failed to load — keeping the simple figure.', 4000));
+}
+function updateZubairModel(dt: number) {
+  if (!zubairMixer || !zubairModel.visible) return;
+  zubairModel.position.copy(player.pos);
+  zubairModel.rotation.y = player.heading;
+  let clip = 'Idle';
+  if (attackTimer > .18) clip = 'Sword slash';
+  else if (parryTimer > 0) clip = 'Sword block';
+  else if (!player.grounded && !sailing) clip = 'Jump';
+  else if (sneaking && !sailing) clip = 'Crouch idle';
+  else if (player.speedNow > 6.4) clip = 'Run';
+  else if (player.speedNow > .4 && !sailing) clip = 'Walk';
+  else if (mission === 3) clip = 'Sword idle (guard)';
+  playZubairClip(clip);
+  const walkScale = clip === 'Walk' ? clamp(player.speedNow / 4.2, .6, 1.5) : clip === 'Run' ? clamp(player.speedNow / 7.5, .7, 1.3) : 1;
+  const action = zubairActions.get(zubairClip); if (action) action.timeScale = walkScale;
+  zubairMixer.update(dt);
+}
+
 // --- Player / boat update ---
 function updatePlayer(dt: number) {
   const input = inputVector();
@@ -773,10 +827,17 @@ function updateSky(dt: number) {
   sun.intensity = clamp(elev, 0, 1) * 2.6 + .12;
   sun.color.setHSL(.09, .75, clamp(.55 + elev * .2, .45, .72));
   hemi.intensity = .35 + clamp(elev, 0, 1) * .85;
-  const day = new THREE.Color(0x9fd4e8), dusk = new THREE.Color(0xf2a56b), night = new THREE.Color(0x10263d);
-  const sky = elev > .25 ? day : elev > -.08 ? dusk : night;
-  (scene.background as THREE.Color).lerp(raining ? new THREE.Color(0x5d7d8c) : sky, dt * .8);
-  (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color);
+  if (hdriReady) {
+    const glow = clamp(.18 + elev * .85, .12, 1) * (raining ? .55 : 1);
+    scene.backgroundIntensity = glow;
+    scene.environmentIntensity = .12 + glow * .45;
+    (scene.fog as THREE.Fog).color.setHex(raining ? 0x5d7d8c : elev > .18 ? 0xbfe0ea : elev > -.08 ? 0xf2a56b : 0x10263d);
+  } else {
+    const day = new THREE.Color(0x9fd4e8), dusk = new THREE.Color(0xf2a56b), night = new THREE.Color(0x10263d);
+    const sky = elev > .25 ? day : elev > -.08 ? dusk : night;
+    (scene.background as THREE.Color).lerp(raining ? new THREE.Color(0x5d7d8c) : sky, dt * .8);
+    (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color);
+  }
   lamp.intensity = elev < .18 ? 55 : 0;
   $('clock').textContent = elev > .55 ? 'Midday' : elev > .18 ? 'Morning / afternoon' : elev > -.08 ? 'Maghrib — dusk' : 'Night';
   if (raining) {
@@ -794,6 +855,7 @@ function togglePause() {
   if (!playing) return;
   paused = !paused;
   $('menu').style.display = paused ? 'flex' : 'none';
+  $('resumeBtn').style.display = paused ? 'inline-block' : 'none';
   if (paused) { save.mission = mission; persist(); toast('Saved on this device.', 2000); }
 }
 function begin(fromSave: boolean) {
@@ -814,10 +876,23 @@ $('startBtn').addEventListener('click', () => begin(false));
 $('continueBtn').addEventListener('click', () => begin(true));
 $('resetBtn').addEventListener('click', () => { save = { mission: 0, quality: save.quality, sync: [], done: false }; persist(); begin(false); });
 $('pauseBtn').addEventListener('click', togglePause);
+// Resume returns to the exact moment paused — it never restarts the mission.
+$('resumeBtn').addEventListener('click', () => { if (paused) togglePause(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* offline is a bonus, never a blocker */ });
 }
 applyQuality(quality);
+let hdriReady = false;
+new RGBELoader().load('assets/sky.hdr', (tex) => {
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(tex).texture;
+  scene.background = tex;
+  scene.backgroundIntensity = 0.95;
+  scene.environmentIntensity = 0.55;
+  hdriReady = true;
+  sunDisc.visible = false;
+}, undefined, () => { /* keep procedural sky if the HDRI fails */ });
 startMission(0, false);
 playing = false;
 setObjective();
@@ -832,7 +907,7 @@ function loop(now: number) {
   markerBeam.rotation.y = t * .8;
   markerRing.scale.setScalar(1 + Math.sin(t * 3) * .08);
   if (playing && !paused) {
-    updatePlayer(dt); updateMission(dt); updateBandits(dt); updateCrowd(dt); updateArrows(dt);
+    updatePlayer(dt); updateZubairModel(dt); updateMission(dt); updateBandits(dt); updateCrowd(dt); updateArrows(dt);
     if (mission !== 1) animateHuman(salma, 0, dt, t);
     animateHuman(dilip, 0, dt, t);
     horse.position.y = qteActive ? Math.abs(Math.sin(t * 6)) * .18 : 0;

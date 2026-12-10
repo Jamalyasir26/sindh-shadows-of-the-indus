@@ -1,4 +1,6 @@
 import { defineConfig } from 'vite';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 // PWA icons are emitted from base64 so the GitHub repo stays text-only
 // (the GitHub connector snapshot push cannot carry binary files).
 const ICON_192 = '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';
@@ -7,10 +9,25 @@ export default defineConfig({
   base: './',
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   plugins: [{
-    name: 'emit-pwa-icons',
+    name: 'emit-binary-assets-and-sw-version',
+    // Binary assets (GLB/HDR/icons) live in the repo as base64 text because the
+    // GitHub connector cannot push binary files; they are reconstructed here.
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'icons/icon-192.png', source: Uint8Array.from(atob(ICON_192), c => c.charCodeAt(0)) });
       this.emitFile({ type: 'asset', fileName: 'icons/icon-512.png', source: Uint8Array.from(atob(ICON_512), c => c.charCodeAt(0)) });
+      // Base64 is chunked into <1 MB text files (connector request-size limit).
+      for (const name of ['zubair.glb', 'sky.hdr']) {
+        const parts = readdirSync('src/assets').filter((f: string) => f.startsWith(name + '.b64.')).sort();
+        const b64 = parts.map((f: string) => readFileSync('src/assets/' + f, 'utf8').trim()).join('');
+        this.emitFile({ type: 'asset', fileName: 'assets/' + name, source: Buffer.from(b64, 'base64') });
+      }
+    },
+    closeBundle() {
+      // Stamp a fresh cache version into the service worker on every build so
+      // installed phones pick up updates instead of serving a stale cache.
+      const version = createHash('sha256').update(String(Date.now())).digest('hex').slice(0, 12);
+      const sw = readFileSync('public/sw.js', 'utf8').replaceAll('__BUILD_VERSION__', version);
+      writeFileSync('dist/sw.js', sw);
     },
   }],
 });
