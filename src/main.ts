@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Sindh: Shadows of the Indus — Phase 1 playable slice.
 // Original procedural art only; no external model/texture downloads (keeps first load tiny).
@@ -75,8 +76,11 @@ function cyl(x: number, y: number, z: number, r1: number, r2: number, h: number,
 }
 
 // --- Serendib island ---
-const sand = new THREE.Mesh(new THREE.CircleGeometry(118, 48), mat(0xffffff, 1, 0, sandTex));
-sand.rotation.x = -Math.PI / 2; sand.receiveShadow = true; scene.add(sand);
+const sand = new THREE.Mesh(new THREE.CircleGeometry(96, 48), mat(0xffffff, 1, 0, sandTex));
+sand.rotation.x = -Math.PI / 2; sand.position.set(0, 0, -22); sand.receiveShadow = true; scene.add(sand);
+// Foam line where sea meets shore.
+const foam = new THREE.Mesh(new THREE.TorusGeometry(95, 1.1, 6, 72), new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: .55 }));
+foam.rotation.x = Math.PI / 2; foam.position.set(0, -.18, -22); foam.scale.set(1, 1, .35); scene.add(foam);
 const grass = new THREE.Mesh(new THREE.CircleGeometry(82, 48), mat(0xffffff, 1, 0, grassTex));
 grass.rotation.x = -Math.PI / 2; grass.position.set(0, 0.03, -8); grass.receiveShadow = true; scene.add(grass);
 // paths
@@ -95,8 +99,17 @@ const water = new THREE.Mesh(new THREE.PlaneGeometry(700, 700, 48, 48), new THRE
     void main(){ float sparkle=smoothstep(0.75,1.0,sin((vUv.x+vUv.y)*260.0+uTime*2.0)*0.5+0.5);
     vec3 c=mix(uDeep,uShallow,0.45+vWave*0.7)+sparkle*0.12; gl_FragColor=vec4(c,0.92); }`,
 }));
-water.rotation.x = -Math.PI / 2; water.position.y = -0.55; scene.add(water);
+water.rotation.x = -Math.PI / 2; water.position.y = -0.38; scene.add(water);
 
+// Clouds (flattened sphere clusters) and a visible sun disc.
+const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: .88 });
+for (let i = 0; i < 16; i++) {
+  const cloud = new THREE.Group();
+  for (let j = 0; j < 4; j++) { const puff = new THREE.Mesh(new THREE.SphereGeometry(rand(3, 6), 12, 8), cloudMat); puff.scale.y = .38; puff.position.set(j * rand(2.5, 4) - 5, rand(-.5, .5), rand(-1.5, 1.5)); cloud.add(puff); }
+  cloud.position.set(rand(-170, 170), rand(42, 68), rand(-190, 60)); scene.add(cloud);
+}
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+scene.add(sunDisc);
 // Distant headland + Adam's Peak silhouette.
 const peak = new THREE.Mesh(new THREE.ConeGeometry(55, 62, 7), mat(0x46685a, 1));
 peak.position.set(-150, 24, -170); scene.add(peak);
@@ -176,7 +189,13 @@ for (let i = 0; i < 90; i++) {
 }
 const trunkGeo = new THREE.CylinderGeometry(.22, .38, 7, 7); trunkGeo.translate(0, 3.5, 0);
 const trunks = new THREE.InstancedMesh(trunkGeo, mat(0x8a6a44, 1), palmSpots.length);
-const frondGeo = new THREE.ConeGeometry(2.9, 1.5, 8); frondGeo.translate(0, 7.2, 0);
+const frondParts: THREE.BufferGeometry[] = [];
+for (let i = 0; i < 7; i++) {
+  const blade = new THREE.ConeGeometry(.55, 4.6, 5);
+  blade.scale(1, 1, .18); blade.translate(0, 2.1, 0); blade.rotateZ(1.15); blade.rotateY(i / 7 * Math.PI * 2); blade.translate(0, 7.3, 0);
+  frondParts.push(blade);
+}
+const frondGeo = mergeGeometries(frondParts)!;
 const fronds = new THREE.InstancedMesh(frondGeo, mat(0x2f7a3d, .95), palmSpots.length);
 { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   palmSpots.forEach((p, i) => { e.set(rand(-.09, .09), rand(0, 6), rand(-.09, .09)); q.setFromEuler(e);
@@ -206,7 +225,7 @@ function makeHuman(tunic: number, skin: number, accent: number, opts: { sword?: 
   sash.rotation.x = Math.PI / 2; sash.position.y = .82; g.add(sash);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.31, 16, 12), mat(skin, .65));
   head.position.y = 2.02; head.castShadow = true; g.add(head);
-  if (opts.turban) { const t = new THREE.Mesh(new THREE.TorusGeometry(.3, .15, 8, 16), mat(accent, .9)); t.rotation.x = Math.PI / 2.3; t.position.y = 2.22; g.add(t); }
+  if (opts.turban) { const t = new THREE.Mesh(new THREE.TorusGeometry(.25, .11, 8, 16), mat(accent, .9)); t.rotation.x = Math.PI / 2.15; t.position.y = 2.2; g.add(t); const cap = new THREE.Mesh(new THREE.SphereGeometry(.24, 12, 8), mat(accent, .9)); cap.scale.y = .62; cap.position.y = 2.3; g.add(cap); }
   if (opts.veil) { const v = new THREE.Mesh(new THREE.ConeGeometry(.48, 1.15, 12, 1, true), mat(accent, .9)); v.position.y = 1.95; g.add(v); }
   const mkLimb = (x: number, y: number, len: number, color: number, r = .13) => {
     const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
@@ -254,6 +273,10 @@ const boat = new THREE.Group(); scene.add(boat);
   for (let i = 0; i < 4; i++) { const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(0x8a5a33, .95, 0, woodTex)); crate.position.set(rand(-1, 1), 2.3, 2.5 + i * .4); boat.add(crate); }
   const lantern = new THREE.Mesh(new THREE.SphereGeometry(.3, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffc978, emissive: 0xff9d2e, emissiveIntensity: 1.6 }));
   lantern.position.set(0, 3.2, 5.4); boat.add(lantern);
+  const sternPost = new THREE.Mesh(new THREE.CylinderGeometry(.07, .09, 1.7, 8), mat(0x5d3d22, .9));
+  sternPost.position.set(0, 2.4, 5.4); boat.add(sternPost);
+  const wake = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 12), new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0, depthWrite: false }));
+  wake.rotation.x = -Math.PI / 2; wake.position.set(0, -.25, 10); boat.add(wake); boat.userData.wake = wake;
 }
 boat.position.set(-14, 0, 104);
 
@@ -282,8 +305,8 @@ horse.position.set(38, 0, -17); horse.rotation.y = -.6;
 
 // Objective marker (beam + ring)
 const markerBeam = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, 26, 12, 1, true),
-  new THREE.MeshBasicMaterial({ color: 0xe8b85c, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false }));
-const markerRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, .13, 8, 32), new THREE.MeshBasicMaterial({ color: 0xe8b85c }));
+  new THREE.MeshBasicMaterial({ color: 0xe8b85c, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false }));
+const markerRing = new THREE.Mesh(new THREE.TorusGeometry(2.6, .2, 8, 32), new THREE.MeshBasicMaterial({ color: 0xe8b85c }));
 markerRing.rotation.x = Math.PI / 2; scene.add(markerBeam, markerRing);
 function setMarker(p: THREE.Vector3) { markerBeam.position.set(p.x, p.y + 13, p.z); markerRing.position.set(p.x, Math.max(.25, p.y + .25), p.z); }
 
@@ -674,7 +697,7 @@ function updatePlayer(dt: number) {
     const windFactor = .45 + .55 * Math.sin(angle);
     const throttle = -input.y; // W / stick up = sail on
     boatSpeed = lerp(boatSpeed, throttle * 9.5 * windFactor, dt * .55);
-    boatHeading -= input.x * dt * .55 * clamp(Math.abs(boatSpeed) / 5, .25, 1);
+    boatHeading -= input.x * dt * .85 * clamp(Math.abs(boatSpeed) / 5, .25, 1);
     const nx = boat.position.x + Math.sin(boatHeading) * boatSpeed * dt;
     const nz = boat.position.z + Math.cos(boatHeading) * boatSpeed * dt;
     // Bump the pier / shallows instead of sailing through them.
@@ -685,6 +708,7 @@ function updatePlayer(dt: number) {
     boat.position.y = Math.sin(performance.now() * .0011) * .16;
     boat.rotation.set(Math.sin(performance.now() * .0009) * .025, boatHeading + Math.PI, Math.sin(performance.now() * .0013) * .04);
     (boat.userData.sail as THREE.Mesh).rotation.y = Math.sin(performance.now() * .0016) * .08;
+    ((boat.userData.wake as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = clamp(Math.abs(boatSpeed) / 14, 0, .5);
     player.pos.copy(boat.position).add(new THREE.Vector3(Math.sin(boatHeading) * -3.4, 2.1, Math.cos(boatHeading) * -3.4));
     player.heading = boatHeading + Math.PI;
     player.speedNow = Math.abs(boatSpeed);
@@ -823,7 +847,7 @@ function loop(now: number) {
   camPos.y = Math.max(camPos.y, groundHeight(camPos.x, camPos.z, camPos.y) + .7);
   camera.position.lerp(camPos, playing ? Math.min(1, dt * 7) : 1);
   camera.lookAt(target);
-  sun.target.position.copy(player.pos);
+  sun.target.position.copy(player.pos); sunDisc.position.copy(sun.position).multiplyScalar(2.6).add(player.pos);
   // HUD bars
   ($('hp').firstElementChild as HTMLElement).style.width = `${hp}%`;
   ($('posture').firstElementChild as HTMLElement).style.width = `${posture}%`;
