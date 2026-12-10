@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<meta name="theme-color" content="#082f3e"/><meta name="mobile-web-app-capable" content="yes"/>
+<link rel="manifest" href="manifest.webmanifest"/><link rel="icon" href="icons/icon-192.png"/>
+<title>Sindh: Shadows of the Indus — Phase 1</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#082f3e;font-family:Georgia,'Times New Roman',serif;color:#f5ead2}
+#game{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;z-index:5;pointer-events:none;text-shadow:0 2px 8px #000}
+#objective{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(680px,72vw);text-align:center;background:linear-gradient(180deg,rgba(4,25,34,.78),rgba(4,25,34,.45));border:1px solid rgba(232,184,92,.55);border-radius:14px;padding:8px 14px}
+#objective b{color:#e8b85c;letter-spacing:.12em;font-size:12px;text-transform:uppercase}#objective div{font-size:clamp(14px,2.4vw,20px);margin-top:2px}
+#bars{left:14px;top:calc(12px + env(safe-area-inset-top));width:190px}
+.bar{height:10px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:99px;overflow:hidden;margin:4px 0}.bar i{display:block;height:100%;transition:width .2s}
+#hp i{background:linear-gradient(90deg,#b91c1c,#ef4444)}#posture i{background:linear-gradient(90deg,#d97706,#fbbf24)}#salmaBar i{background:linear-gradient(90deg,#0f766e,#2dd4bf)}
+#bars span{font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+#toast{left:50%;bottom:19%;transform:translateX(-50%);width:min(620px,86vw);text-align:center;background:rgba(4,25,34,.82);border-left:3px solid #e8b85c;border-radius:10px;padding:10px 16px;font-size:clamp(14px,2.2vw,18px);opacity:0;transition:opacity .3s}
+#prompt{left:50%;bottom:27%;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:7px 14px;border-radius:99px;border:1px solid #e8b85c;font-size:15px;display:none}
+#meta{right:12px;top:calc(10px + env(safe-area-inset-top));text-align:right;font-size:12px;background:rgba(0,0,0,.35);padding:6px 9px;border-radius:9px}
+#qte{left:50%;bottom:34%;transform:translateX(-50%);width:min(420px,80vw);display:none;text-align:center}
+#qteTrack{height:20px;background:rgba(0,0,0,.7);border:1px solid #fff;border-radius:99px;position:relative;overflow:hidden}
+#qteZone{position:absolute;left:42%;width:16%;top:0;bottom:0;background:#22c55e;opacity:.85}
+#qteNeedle{position:absolute;width:5px;top:0;bottom:0;background:#fff;left:0}
+#insightTint{position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(circle,transparent 35%,rgba(14,80,120,.55));opacity:0;transition:opacity .3s}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(3,20,28,.35),rgba(3,20,28,.88));padding:18px}
+.card{width:min(760px,96vw);max-height:94vh;overflow:auto;text-align:center;background:rgba(5,31,42,.9);border:1px solid rgba(232,184,92,.7);border-radius:22px;padding:clamp(16px,4vw,38px);box-shadow:0 24px 80px #000}
+h1{margin:0;color:#e8b85c;font-size:clamp(30px,7vw,64px);letter-spacing:.06em;line-height:.95}h2{margin:6px 0;color:#bfe8ec;font-weight:normal;letter-spacing:.28em;font-size:clamp(12px,2.4vw,18px)}
+.tag{font-style:italic;color:#f5ead2}.controls{font-size:14px;line-height:1.55;color:#dbeafe;text-align:left;columns:2;column-gap:28px;margin:14px auto;max-width:620px}
+button,select{pointer-events:auto;font-family:inherit;cursor:pointer;border-radius:12px;border:1px solid #e8b85c;background:#0b4356;color:#fff;padding:12px 20px;font-size:16px;margin:5px}
+button.primary{background:linear-gradient(180deg,#d9a441,#9a6a1d);color:#161006;font-weight:bold}button:active{transform:scale(.97)}
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none;display:none}
+body.touch #touch{display:block}
+#stick{position:absolute;left:22px;bottom:26px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.4);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:39px;top:39px;width:50px;height:50px;border-radius:50%;background:rgba(232,184,92,.85)}
+.tbtn{position:absolute;width:62px;height:62px;border-radius:50%;padding:0;font-size:11px;background:rgba(5,40,54,.72);pointer-events:auto;touch-action:none}
+#btnAtk{right:24px;bottom:96px;width:76px;height:76px}#btnParry{right:112px;bottom:54px}#btnJump{right:28px;bottom:186px}#btnAct{right:112px;bottom:140px;background:rgba(154,106,29,.85)}#btnBow{right:190px;bottom:96px}#btnSneak{right:190px;bottom:176px}#btnView{right:24px;bottom:268px}
+#pauseBtn{position:fixed;right:12px;bottom:12px;z-index:8;padding:8px 12px;font-size:13px}
+@media(max-width:700px){#bars{width:128px}.controls{columns:1;font-size:13px}#objective{width:58vw}#meta{display:none}}
+</style></head><body>
+<div id="game"></div><div id="insightTint"></div>
+<div class="hud" id="bars"><span>Zubair</span><div class="bar" id="hp"><i style="width:100%"></i></div><span>Posture</span><div class="bar" id="posture"><i style="width:100%"></i></div><div id="salmaWrap" style="display:none"><span>Salma</span><div class="bar" id="salmaBar"><i style="width:100%"></i></div></div></div>
+<div class="hud" id="objective"><b id="objTitle">Sequence 1</b><div id="objText">Loading Serendib…</div></div>
+<div class="hud" id="meta"><span id="fps">— FPS</span><br/><span id="clock">Morning</span><br/><span id="wind">Wind NE</span></div>
+<div class="hud" id="prompt"></div>
+<div class="hud" id="qte"><div>Calm the stallion — press ACT in the green</div><div id="qteTrack"><div id="qteZone"></div><div id="qteNeedle"></div></div><div id="qteCount"></div></div>
+<div class="hud" id="toast"></div>
+<div id="touch"><div id="stick"><div id="knob"></div></div>
+<button class="tbtn" id="btnAtk">SWORD</button><button class="tbtn" id="btnParry">PARRY</button><button class="tbtn" id="btnJump">JUMP</button><button class="tbtn" id="btnAct">ACT</button><button class="tbtn" id="btnBow">BOW</button><button class="tbtn" id="btnSneak">SNEAK</button><button class="tbtn" id="btnView">INSIGHT</button></div>
+<button id="pauseBtn">Pause / Save</button>
+<div id="menu"><div class="card">
+<h1>SINDH</h1><h2>SHADOWS OF THE INDUS</h2>
+<p class="tag">Where faith forges steel, and mercy conquers empires.</p>
+<p><b>Phase 1 · Sequence 1: The Pearl of Serendib</b><br/>Sail the dhow, follow Salma through the market, calm the white stallion, defend her without killing, then climb the minaret for the first synchronization.</p>
+<div class="controls">
+<div><b>Move</b> WASD / left stick / gamepad</div><div><b>Camera</b> drag mouse or right side of screen</div>
+<div><b>Sprint</b> Shift · <b>Jump / climb</b> Space</div><div><b>Sword</b> J or left click · <b>Parry</b> K</div>
+<div><b>Bow</b> F · <b>Sneak / blend</b> C</div><div><b>Nazar-e-Batin (Insight)</b> V</div>
+<div><b>Interact</b> E · <b>Monsoon rain</b> R</div><div><b>Pause / save</b> P or button</div></div>
+<label>Quality <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><br/>
+<button class="primary" id="startBtn">Begin Sequence 1</button><button id="continueBtn">Continue saved game</button><button id="resetBtn">New game</button>
+<p style="font-size:13px;color:#bfe8ec">Best in landscape. Installable PWA — after first load it can play offline. Progress saves on this device.</p>
+</div></div>
+<script type="module" src="/src/main.ts"></script></body></html>
