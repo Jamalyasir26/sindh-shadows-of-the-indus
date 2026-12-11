@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import './enhance'; // Claude's world-realism + game-feel layer (water, textures, palms, roofs, dressing, sound)
 
 // Sindh: Shadows of the Indus — Phase 1 playable slice.
 // Original procedural art only; no external model/texture downloads (keeps first load tiny).
