@@ -26,8 +26,11 @@ its source URL and licence before it ships.
   Optimised with glTF-Transform (Meshopt compression, 512px textures):
   19.8 MB → 4.73 MB.
 - **HDRI sky** (`assets/sky.hdr`, from `src/assets/sky.hdr.b64`):
-  "Autumn Field (Pure Sky)" by Jarod Guest & Sergej Majboroda, Poly Haven,
-  **CC0 1.0**, 1K HDR (1.09 MB). https://polyhaven.com/a/autumn_field_puresky
+  "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal (original) and
+  Jarod Guest (sky edits), Poly Haven, **CC0 1.0**, 1K HDR (1.44 MB).
+  https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+  (Replaced "Autumn Field (Pure Sky)" in the Step 1 fix: the old HDRI is a
+  pale, nearly cloudless sky and read flat even at full intensity.)
 - Binary assets are stored in git as base64 text only because the GitHub
   connector cannot push binary files; the exact original bytes are
   reconstructed by the Vite build. No file is anywhere near GitHub's

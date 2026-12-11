@@ -36,13 +36,57 @@ Checked live at https://sindh-shadows-of-the-indus.vercel.app (browser inspectio
 - First load: 6.3 MB dist (0.68 MB JS gzip ~182 KB + 4.73 MB Zubair GLB +
   1.09 MB HDRI + icons/HTML).
 
-## Honest limits of Step 1
+## Step 1 fix (branch `visuals-step1-zubair`, same branch, not merged)
+
+Two defects the owner spotted in the Step 1 preview, fixed and verified in
+a local headless-browser build of the exact pushed output:
+
+1. **Sword invisible**: the sword was attached to `RightHand` with
+   `rotation.x = PI/2.4`, which turned the blade sideways — on screen only
+   the gold guard showed and the blade was a thin edge-on line. Fixed by
+   attaching to the GLB's own `WeaponR` socket (child of `RightHand`) with
+   the blade along the socket's local +Z (grip behind the guard, blade out
+   past it, pointed tip). Verified numerically from the real animation
+   data (three.js AnimationMixer sampling the GLB): in Idle the blade
+   points 95% straight down from the fist; in Sword idle (guard) it
+   points down-forward (down 0.84 / forward 0.54) with the hand raised —
+   a low guard, clearly visible in screenshots of both poses. Blade
+   shortened to 0.75 m so the tip stays just above the ground in Idle.
+   (Note for screenshot readers: the thin horizontal silver blade in the
+   guard-pose shot is a *bandit's* procedural sword, not Zubair's —
+   bandits carry the old procedural sword; Zubair's is the wide grey-blue
+   blade with the gold guard.)
+2. **Flat sky**: "Autumn Field (Pure Sky)" is itself a pale, nearly
+   cloudless sky, and `updateSky` was also capping `backgroundIntensity`
+   at ~0.55 at load. Replaced with Poly Haven "Kloofendal 48d Partly
+   Cloudy (Pure Sky)" (Greg Zaal / Jarod Guest, CC0, 1K HDR, 1.44 MB),
+   brightened the HDRI intensity curve in `updateSky`
+   (`backgroundIntensity` up to 1.1 at midday, `environmentIntensity`
+   0.25 + glow*0.5, exposure 1.12 → 1.18), and hid the procedural
+   clouds/sun: checked side-by-side, the procedural puffs read as flat
+   white stickers pasted on the photographic clouds, so the HDRI sky now
+   stands on its own. Verified in screenshots: real cumulus clouds across
+   a blue sky at load (morning light).
+- First load: 6.6 MB dist (0.68 MB JS gzip ~182 KB + 4.73 MB Zubair GLB +
+  1.44 MB HDRI + icons/HTML) — still well under 50 MB.
+- FPS measured 20–22 in a software-rendered headless browser
+  (SwiftShader, quality auto-stepped to low) — that is the test rig, not
+  the owner's phone; no phone FPS measured yet.
+
+## Honest limits of Step 1 (updated)
 
 - MakeHuman is **parametric, not photoscanned**: a real-looking human, not a
   photoreal one. At phone distance it reads as a realistic figure; close up,
   skin/cloth are hand-made textures, not scans.
 - Only **Zubair** is replaced; Salma, bandits and townspeople are still the
-  old primitives (later steps).
+  old primitives (later steps). Bandits still carry the old thin procedural
+  sword — visibly different from Zubair's new one in the guard pose.
+- The guard pose is a **low guard** (blade angled down-forward), because
+  that is what the bundled "Sword idle (guard)" clip does with the hand;
+  the sword itself follows the fist exactly in every pose.
+- The sky HDRI is a **midday** photograph: the ~7-minute day/night cycle
+  dims it through `backgroundIntensity` but cannot turn it into a real
+  dusk or night sky; at night the clouds still read as a dimmed midday sky.
 - No Mixamo: Mixamo's licence forbids redistributing raw files, and this repo
   is public — so its mocap clips cannot ship here. The bundled clips are
   Ara 3D Gen's CC0/free-mocap set.

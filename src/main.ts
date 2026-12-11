@@ -719,17 +719,27 @@ function playZubairClip(name: string, fade = .22) {
     zubairModel.visible = true;
     zubair.group.visible = false;
     zubairState = 'loaded (rigged GLB)';
-    // The Ara export carries a WeaponR socket but no sword mesh, so attach
-    // the game's sword to the right hand bone.
-    const hand = model.getObjectByName('RightHand');
-    if (hand) {
+    // The Ara export carries a WeaponR socket (child of RightHand) but no
+    // sword mesh, so attach the game's sword to that socket. The socket's
+    // local +Z points along the grip (roughly the fingers' direction), so
+    // the blade runs along +Z: grip behind the guard, blade out past it.
+    // (The old build put the sword on RightHand with rotation.x = PI/2.4,
+    // which turned the blade sideways — on screen only the gold guard
+    // showed and the blade was a thin edge-on line.)
+    const socket = model.getObjectByName('WeaponR') ?? model.getObjectByName('RightHand');
+    if (socket) {
       const sword = new THREE.Group();
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(.055, 1.05, .13), mat(0xd7dee6, .25, .9));
-      blade.position.y = -.55; sword.add(blade);
-      const guard = new THREE.Mesh(new THREE.BoxGeometry(.3, .06, .2), mat(0xd9a441, .35, .8));
-      sword.add(guard);
-      sword.position.set(.05, -.05, .12); sword.rotation.x = Math.PI / 2.4;
-      hand.add(sword);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(.06, .06, .22), mat(0x4a2f1c, .9));
+      grip.position.z = -.08; sword.add(grip);
+      const pommel = new THREE.Mesh(new THREE.BoxGeometry(.09, .09, .05), mat(0xd9a441, .35, .8));
+      pommel.position.z = -.2; sword.add(pommel);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(.3, .17, .05), mat(0xd9a441, .35, .8));
+      guard.position.z = .02; sword.add(guard);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(.12, .045, .75), mat(0xd7dee6, .25, .9));
+      blade.position.z = .425; sword.add(blade);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(.085, .12, 4), mat(0xd7dee6, .25, .9));
+      tip.rotation.x = Math.PI / 2; tip.scale.set(.7, 1, .27); tip.position.z = .86; sword.add(tip);
+      socket.add(sword);
     }
     refreshAssetStatus();
     playZubairClip('Idle', 0);
@@ -849,9 +859,12 @@ function updateSky(dt: number) {
   sun.color.setHSL(.09, .75, clamp(.55 + elev * .2, .45, .72));
   hemi.intensity = .35 + clamp(elev, 0, 1) * .85;
   if (hdriReady) {
-    const glow = clamp(.18 + elev * .85, .12, 1) * (raining ? .55 : 1);
+    // Brighter curve than Step 1 (0.18 + elev*0.85): the old one left the
+    // HDRI muted even at midday. backgroundIntensity up to ~1.1 keeps the
+    // clouds bright and readable; the floor keeps night dark.
+    const glow = clamp(.45 + elev * .7, .18, 1.1) * (raining ? .55 : 1);
     scene.backgroundIntensity = glow;
-    scene.environmentIntensity = .12 + glow * .45;
+    scene.environmentIntensity = .25 + glow * .5;
     (scene.fog as THREE.Fog).color.setHex(raining ? 0x5d7d8c : elev > .18 ? 0xbfe0ea : elev > -.08 ? 0xf2a56b : 0x10263d);
   } else {
     const day = new THREE.Color(0x9fd4e8), dusk = new THREE.Color(0xf2a56b), night = new THREE.Color(0x10263d);
@@ -911,9 +924,13 @@ new RGBELoader().load('assets/sky.hdr', (tex) => {
   scene.background = tex;
   scene.backgroundIntensity = 0.95;
   scene.environmentIntensity = 0.8;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.18;
   hdriReady = true;
   hdriState = 'loaded';
+  // The HDRI carries its own sun, so the procedural sun disc stays hidden.
+  // The procedural clouds are hidden too: checked side-by-side in the
+  // local build, their flat white puffs read as pasted-on stickers against
+  // the HDRI's photographic clouds — the HDRI sky reads better on its own.
   sunDisc.visible = false;
   cloudGroup.visible = false;
   refreshAssetStatus();
